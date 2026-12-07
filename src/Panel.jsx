@@ -1,4 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import {
+  BUILTIN_TEMPLATES,
+  loadSavedTemplates,
+  parseTemplate,
+  persistSavedTemplates,
+  templateFromState,
+} from './templates'
 
 // True at the lg breakpoint and up, where the panel is a fixed sidebar and
 // every section stays expanded. Below lg the panel stacks under the stage
@@ -42,25 +49,55 @@ function Section({ title, children, defaultOpen = false }) {
   )
 }
 
-function Slider({ label, value, min, max, step, onChange, format }) {
+function Slider({ label, value, min, max, step, onChange, format, stepperStep, disabled = false }) {
+  // Steppers nudge by about 1/20 of the range unless told otherwise.
+  const nudgeStep = stepperStep ?? (max - min) / 20
+  const nudge = (dir) => {
+    const clamped = Math.min(max, Math.max(min, value + dir * nudgeStep))
+    onChange(parseFloat(clamped.toFixed(6)))
+  }
+  const stepBtn =
+    'flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-white/10 text-base leading-none text-slate-200 transition-colors hover:bg-white/20 disabled:cursor-not-allowed disabled:opacity-30 lg:h-7 lg:w-7'
   return (
-    <label className="block">
-      <span className="mb-1 flex items-baseline justify-between text-sm text-slate-300">
+    <div>
+      <span className="mb-0.5 flex items-baseline justify-between text-sm text-slate-300">
         <span>{label}</span>
         <span className="font-mono text-xs text-slate-400">
           {format ? format(value) : value}
         </span>
       </span>
-      <input
-        type="range"
-        className="w-full"
-        min={min}
-        max={max}
-        step={step}
-        value={value}
-        onChange={(e) => onChange(parseFloat(e.target.value))}
-      />
-    </label>
+      <div className="flex items-center gap-1.5">
+        <input
+          type="range"
+          className="min-w-0 flex-1"
+          min={min}
+          max={max}
+          step={step}
+          value={value}
+          disabled={disabled}
+          onChange={(e) => onChange(parseFloat(e.target.value))}
+          aria-label={label}
+        />
+        <button
+          type="button"
+          className={stepBtn}
+          aria-label={`Decrease ${label}`}
+          disabled={disabled || value <= min}
+          onClick={() => nudge(-1)}
+        >
+          −
+        </button>
+        <button
+          type="button"
+          className={stepBtn}
+          aria-label={`Increase ${label}`}
+          disabled={disabled || value >= max}
+          onClick={() => nudge(1)}
+        >
+          +
+        </button>
+      </div>
+    </div>
   )
 }
 
@@ -82,6 +119,200 @@ const btnBase =
   'rounded-md px-3 py-2.5 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40 lg:py-1.5'
 const btnIdle = 'bg-white/10 text-slate-200 hover:bg-white/20'
 const btnActive = 'bg-rose-500 text-white hover:bg-rose-400'
+
+function TemplatesSection({ params, eyeRadius, blinkOn, templateName, onApplyTemplate }) {
+  const [saveName, setSaveName] = useState('')
+  const [saved, setSaved] = useState(() => loadSavedTemplates())
+  const [pasteText, setPasteText] = useState('')
+  const [loadError, setLoadError] = useState(null)
+  const [copied, setCopied] = useState(false)
+  const fileRef = useRef(null)
+
+  const rememberSaved = (t) => {
+    setSaved((list) => {
+      const next = [...list.filter((x) => x.name !== t.name), t]
+      persistSavedTemplates(next)
+      return next
+    })
+  }
+
+  const apply = (t) => {
+    setLoadError(null)
+    onApplyTemplate(t)
+  }
+
+  const handleDownload = () => {
+    const t = templateFromState(saveName, { params, eyeRadius, blinkOn })
+    const blob = new Blob([JSON.stringify(t, null, 2)], {
+      type: 'application/json',
+    })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    const slug =
+      t.name.replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-').toLowerCase() ||
+      'template'
+    a.href = url
+    a.download = `${slug}.illust-alive.json`
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    setTimeout(() => URL.revokeObjectURL(url), 5000)
+    rememberSaved(t)
+  }
+
+  const handleCopy = async () => {
+    const t = templateFromState(saveName, { params, eyeRadius, blinkOn })
+    try {
+      await navigator.clipboard.writeText(JSON.stringify(t, null, 2))
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
+      rememberSaved(t)
+    } catch {
+      setLoadError(
+        'Copy failed — the browser blocked clipboard access. Use Download JSON instead.',
+      )
+    }
+  }
+
+  const handleFile = async (file) => {
+    if (!file) return
+    const res = parseTemplate(await file.text())
+    if (res.ok) apply(res.template)
+    else setLoadError(res.error)
+  }
+
+  const handlePasteApply = () => {
+    const res = parseTemplate(pasteText)
+    if (res.ok) {
+      apply(res.template)
+      setPasteText('')
+    } else {
+      setLoadError(res.error)
+    }
+  }
+
+  const deleteSaved = (name) => {
+    setSaved((list) => {
+      const next = list.filter((x) => x.name !== name)
+      persistSavedTemplates(next)
+      return next
+    })
+  }
+
+  return (
+    <Section title="5 · Templates">
+      <p className="text-xs leading-relaxed text-slate-400">
+        Active:{' '}
+        <span className="font-semibold text-slate-200">
+          {templateName ?? 'Custom'}
+        </span>
+        {templateName
+          ? ''
+          : ' — your own tweaks. Pick a template to reset everything at once.'}
+      </p>
+
+      <div className="space-y-2">
+        {BUILTIN_TEMPLATES.map((t) => (
+          <button
+            key={t.name}
+            className={`${btnBase} w-full ${templateName === t.name ? btnActive : btnIdle}`}
+            onClick={() => apply(t)}
+          >
+            {t.name}
+          </button>
+        ))}
+      </div>
+
+      <div className="space-y-2 border-t border-white/10 pt-3">
+        <label className="block">
+          <span className="mb-1 block text-sm text-slate-300">
+            Save current settings as a template
+          </span>
+          <input
+            type="text"
+            className="min-h-10 w-full rounded-md bg-white/10 px-2.5 py-2 text-sm text-slate-100 placeholder:text-slate-500 lg:min-h-0"
+            placeholder="Template name, e.g. Gentle Breeze"
+            value={saveName}
+            onChange={(e) => setSaveName(e.target.value)}
+          />
+        </label>
+        <div className="flex gap-2">
+          <button className={`${btnBase} flex-1 ${btnIdle}`} onClick={handleDownload}>
+            ⬇ Download JSON
+          </button>
+          <button className={`${btnBase} flex-1 ${btnIdle}`} onClick={handleCopy}>
+            {copied ? '✓ Copied!' : 'Copy JSON'}
+          </button>
+        </div>
+      </div>
+
+      {saved.length > 0 && (
+        <div className="space-y-2 border-t border-white/10 pt-3">
+          <p className="text-sm text-slate-300">Saved templates</p>
+          {saved.map((t) => (
+            <div key={t.name} className="flex items-center gap-2">
+              <span className="min-w-0 flex-1 truncate text-sm text-slate-300">
+                {t.name}
+              </span>
+              <button
+                className={`${btnBase} ${btnIdle}`}
+                onClick={() => apply(t)}
+              >
+                Apply
+              </button>
+              <button
+                className={`${btnBase} ${btnIdle}`}
+                aria-label={`Delete template ${t.name}`}
+                onClick={() => deleteSaved(t.name)}
+              >
+                ✕
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <div className="space-y-2 border-t border-white/10 pt-3">
+        <p className="text-sm text-slate-300">Load a template</p>
+        <button
+          className={`${btnBase} w-full ${btnIdle}`}
+          onClick={() => fileRef.current?.click()}
+        >
+          Load from file…
+        </button>
+        <input
+          ref={fileRef}
+          type="file"
+          accept=".json,application/json"
+          className="hidden"
+          onChange={(e) => {
+            handleFile(e.target.files?.[0])
+            e.target.value = ''
+          }}
+        />
+        <textarea
+          className="w-full rounded-md bg-white/10 px-2.5 py-2 font-mono text-xs text-slate-100 placeholder:font-sans placeholder:text-sm placeholder:text-slate-500"
+          rows={4}
+          placeholder="…or paste a template JSON here"
+          value={pasteText}
+          onChange={(e) => setPasteText(e.target.value)}
+        />
+        <button
+          className={`${btnBase} w-full ${btnIdle}`}
+          onClick={handlePasteApply}
+          disabled={!pasteText.trim()}
+        >
+          Apply pasted JSON
+        </button>
+        {loadError && (
+          <p role="alert" className="text-xs leading-relaxed text-red-300">
+            {loadError}
+          </p>
+        )}
+      </div>
+    </Section>
+  )
+}
 
 export default function Panel({
   hasImage,
@@ -112,6 +343,8 @@ export default function Panel({
   onRecord,
   downloadUrl,
   downloadExt,
+  templateName,
+  onApplyTemplate,
 }) {
   const set = (key) => (v) => setParams((p) => ({ ...p, [key]: v }))
   const disabled = !hasImage
@@ -232,13 +465,33 @@ export default function Panel({
           onChange={set('breathAmount')}
           format={(v) => `${Math.round(v * 50)}%`}
         />
-        <button
-          className={`${btnBase} w-full ${playing ? btnIdle : btnActive}`}
-          onClick={() => setPlaying(!playing)}
-          disabled={disabled}
-        >
-          {playing ? '❚❚ Pause preview' : '▶ Play preview'}
-        </button>
+        <div>
+          <div className="flex items-center gap-2">
+            <button
+              className={`${btnBase} flex-1 ${playing ? btnIdle : btnActive}`}
+              onClick={() => setPlaying(!playing)}
+              disabled={disabled}
+              aria-pressed={!playing}
+            >
+              {playing ? '❚❚ Pause preview' : '▶ Play preview'}
+            </button>
+            <span
+              aria-live="polite"
+              className={`shrink-0 rounded-full px-2.5 py-1 font-mono text-[11px] font-semibold tracking-wide ${
+                playing
+                  ? 'bg-emerald-500/15 text-emerald-300'
+                  : 'bg-amber-500/15 text-amber-300'
+              }`}
+            >
+              {playing ? '● PLAYING' : '❚❚ PAUSED'}
+            </span>
+          </div>
+          <p className="mt-2 text-xs leading-relaxed text-slate-500">
+            {playing
+              ? 'The preview is animating. Motion is subtle until a hair mask is painted — sway only moves the painted area, and breathing is deliberately gentle.'
+              : 'The preview is frozen on a single frame — handy for checking mask edges and eye radius without movement.'}
+          </p>
+        </div>
       </Section>
 
       <Section title="4 · Export">
@@ -264,21 +517,17 @@ export default function Panel({
             MP4 is unavailable in this browser, so WebM is used instead.
           </p>
         )}
-        <label className="block">
-          <span className="mb-1 block text-sm text-slate-300">Clip length</span>
-          <select
-            className="min-h-10 w-full rounded-md bg-white/10 px-2 py-2.5 text-sm text-slate-200 lg:min-h-0 lg:py-1.5"
-            value={exportDuration}
-            onChange={(e) => setExportDuration(parseInt(e.target.value, 10))}
-            disabled={disabled || recording}
-          >
-            {[3, 5, 8, 10, 15].map((s) => (
-              <option key={s} value={s} className="bg-slate-900">
-                {s} seconds
-              </option>
-            ))}
-          </select>
-        </label>
+        <Slider
+          label="Clip length"
+          value={exportDuration}
+          min={3}
+          max={15}
+          step={1}
+          stepperStep={1}
+          onChange={(v) => setExportDuration(Math.round(v))}
+          format={(v) => `${v} seconds`}
+          disabled={disabled || recording}
+        />
         <button
           className={`${btnBase} w-full ${btnActive}`}
           onClick={onRecord}
@@ -313,6 +562,14 @@ export default function Panel({
             : 'WebM captures the live preview, so keep this tab visible while it records.'}
         </p>
       </Section>
+
+      <TemplatesSection
+        params={params}
+        eyeRadius={eyeRadius}
+        blinkOn={blinkOn}
+        templateName={templateName}
+        onApplyTemplate={onApplyTemplate}
+      />
     </div>
   )
 }
