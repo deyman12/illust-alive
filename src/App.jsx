@@ -71,11 +71,13 @@ export default function App() {
     return () => window.removeEventListener('hashchange', onHash)
   }, [])
 
-  // Scroll the guide back to the top each time it is opened.
+  // Scroll the guide back to the top each time it is opened. On desktop the
+  // guide has its own scroll container; on mobile the page itself scrolls.
   const guideScrollRef = useRef(null)
   useEffect(() => {
-    if (route === 'guide' && guideScrollRef.current) {
-      guideScrollRef.current.scrollTop = 0
+    if (route === 'guide') {
+      if (guideScrollRef.current) guideScrollRef.current.scrollTop = 0
+      window.scrollTo(0, 0)
     }
   }, [route])
 
@@ -313,7 +315,13 @@ export default function App() {
   }
 
   return (
-    <div className="flex h-full flex-col">
+    <div className="flex min-h-dvh flex-col">
+      {/* Shell: header + studio/guide. On desktop it is exactly one
+          viewport tall so the studio keeps its previous height behaviour
+          (panel scrolls internally, stage is centred); on mobile it is
+          natural height and the page itself scrolls. The footer lives
+          outside the shell, in normal document flow after it. */}
+      <div className="flex flex-col lg:h-dvh">
       <header className="flex items-center gap-3 border-b border-white/10 bg-[#10141d] px-3 py-2.5 sm:gap-4 sm:px-4">
         <div className="flex items-baseline gap-3">
           <h1 className="text-lg font-bold tracking-tight whitespace-nowrap">
@@ -374,7 +382,7 @@ export default function App() {
       )}
 
       <div
-        className={`flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden ${
+        className={`min-h-0 flex-1 flex-col lg:flex-row lg:overflow-hidden ${
           route === 'guide' ? 'hidden' : 'flex'
         }`}
       >
@@ -459,10 +467,11 @@ export default function App() {
       </div>
 
       {route === 'guide' && (
-        <div ref={guideScrollRef} className="flex-1 overflow-y-auto">
+        <div ref={guideScrollRef} className="min-h-0 flex-1 lg:overflow-y-auto">
           <GuidePage />
         </div>
       )}
+      </div>
 
       <Footer />
     </div>
