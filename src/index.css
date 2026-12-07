@@ -15,3 +15,25 @@ body {
 input[type="range"] {
   accent-color: #f43f5e;
 }
+
+/* Stage height budget: on phones the stage sits in a scrolling column, so
+   cap its height well below the viewport; on desktop it gets the full
+   stage area height as before. Stage.jsx turns this into a width via the
+   image's aspect ratio. */
+:root {
+  --stage-budget: 62dvh;
+}
+
+@media (min-width: 1024px) {
+  :root {
+    --stage-budget: calc(100dvh - 150px);
+  }
+}
+
+/* Touch devices: give range inputs a taller hit strip so thumbs are
+   easy to grab. */
+@media (pointer: coarse) {
+  input[type="range"] {
+    height: 2rem;
+  }
+}
