@@ -1,12 +1,22 @@
 import { useEffect, useRef, useState } from 'react'
 import Stage from './Stage'
 import Panel from './Panel'
+import Footer from './Footer'
+import GuidePage from './GuidePage'
 import { AliveRenderer, computeMaskBBox } from './gl/renderer'
 import { encodeMp4, mp4Supported } from './exportMp4'
 
 const MAX_SIDE = 2048 // must match the renderer's cap
 
+// Hash routing: '#/guide' is the guide page, everything else is the studio.
+// Hash-based so it works on GitHub Pages and the back button behaves.
+function routeFromHash() {
+  return window.location.hash.startsWith('#/guide') ? 'guide' : 'studio'
+}
+
 export default function App() {
+  const [route, setRoute] = useState(routeFromHash)
+  const [templateName, setTemplateName] = useState(null) // null = Custom
   const [image, setImage] = useState(null) // { el, width, height, name } — width/height are working-res px
   const [mode, setMode] = useState('brush')
   const [brushSize, setBrushSize] = useState(0.03)
@@ -55,9 +65,23 @@ export default function App() {
     }
   }, [])
 
+  useEffect(() => {
+    const onHash = () => setRoute(routeFromHash())
+    window.addEventListener('hashchange', onHash)
+    return () => window.removeEventListener('hashchange', onHash)
+  }, [])
+
+  // Scroll the guide back to the top each time it is opened.
+  const guideScrollRef = useRef(null)
+  useEffect(() => {
+    if (route === 'guide' && guideScrollRef.current) {
+      guideScrollRef.current.scrollTop = 0
+    }
+  }, [route])
+
   // Mirror of everything the render loop needs, so the loop never restarts.
   const liveRef = useRef({})
-  liveRef.current = { params, eyes, eyeRadius, blinkOn, playing }
+  liveRef.current = { params, eyes, eyeRadius, blinkOn, playing, route }
 
   // ---- render loop ----
   useEffect(() => {
@@ -67,7 +91,9 @@ export default function App() {
       const dt = Math.min(0.1, (now - last) / 1000)
       last = now
       const live = liveRef.current
-      if (!exportingRef.current) {
+      // While the guide is open the studio is hidden: freeze the clock and
+      // skip rendering entirely (the canvas keeps its last frame).
+      if (!exportingRef.current && live.route !== 'guide') {
         if (live.playing) clockRef.current += dt
         rendererRef.current?.render(
           {
@@ -151,6 +177,34 @@ export default function App() {
     maskBBoxRef.current = null
     rendererRef.current?.setMask(null, null)
     setMaskVersion((v) => v + 1)
+  }
+
+  // ---- templates ----
+  // Applying a template sets every animation value at once and remembers
+  // its name; any manual tweak afterwards marks the state as Custom.
+  const applyTemplate = (t) => {
+    setParams({
+      swayAmount: t.swayAmount,
+      swaySpeed: t.swaySpeed,
+      gustAmount: t.gustAmount,
+      breathAmount: t.breathAmount,
+    })
+    setEyeRadius(t.eyeRadius)
+    setBlinkOn(t.blinkOn)
+    setTemplateName(t.name)
+  }
+  const markCustom = () => setTemplateName(null)
+  const handleSetParams = (updater) => {
+    markCustom()
+    setParams(updater)
+  }
+  const handleSetEyeRadius = (v) => {
+    markCustom()
+    setEyeRadius(v)
+  }
+  const handleSetBlinkOn = (v) => {
+    markCustom()
+    setBlinkOn(v)
   }
 
   // ---- export: MP4 (WebCodecs, deterministic frame-stepped encode) ----
@@ -276,6 +330,21 @@ export default function App() {
               {image.name} · {image.width}×{image.height}
             </span>
           )}
+          {route === 'guide' ? (
+            <a
+              href="#/"
+              className="rounded-md bg-white/10 px-3 py-2 text-sm font-medium whitespace-nowrap text-slate-100 transition-colors hover:bg-white/20 lg:py-1.5"
+            >
+              Studio
+            </a>
+          ) : (
+            <a
+              href="#/guide"
+              className="rounded-md bg-white/10 px-3 py-2 text-sm font-medium whitespace-nowrap text-slate-100 transition-colors hover:bg-white/20 lg:py-1.5"
+            >
+              Guide
+            </a>
+          )}
           <button
             className="rounded-md bg-rose-500 px-3 py-2 text-sm font-medium whitespace-nowrap text-white transition-colors hover:bg-rose-400 lg:py-1.5"
             onClick={() => fileInputRef.current?.click()}
@@ -304,7 +373,11 @@ export default function App() {
         </div>
       )}
 
-      <div className="flex flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden">
+      <div
+        className={`flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden ${
+          route === 'guide' ? 'hidden' : 'flex'
+        }`}
+      >
         <main
           className={`relative flex items-start justify-center p-3 transition-colors sm:p-4 lg:flex-1 lg:items-center lg:overflow-hidden ${
             dragOver ? 'bg-rose-500/10' : ''
@@ -361,13 +434,13 @@ export default function App() {
           setShowMask={setShowMask}
           onClearMask={clearMask}
           eyeRadius={eyeRadius}
-          setEyeRadius={setEyeRadius}
+          setEyeRadius={handleSetEyeRadius}
           blinkOn={blinkOn}
-          setBlinkOn={setBlinkOn}
+          setBlinkOn={handleSetBlinkOn}
           eyeCount={eyes.length}
           onClearEyes={() => setEyes([])}
           params={params}
-          setParams={setParams}
+          setParams={handleSetParams}
           playing={playing}
           setPlaying={setPlaying}
           exportDuration={exportDuration}
@@ -380,8 +453,18 @@ export default function App() {
           onRecord={handleRecord}
           downloadUrl={downloadUrl}
           downloadExt={downloadExt}
+          templateName={templateName}
+          onApplyTemplate={applyTemplate}
         />
       </div>
+
+      {route === 'guide' && (
+        <div ref={guideScrollRef} className="flex-1 overflow-y-auto">
+          <GuidePage />
+        </div>
+      )}
+
+      <Footer />
     </div>
   )
 }
