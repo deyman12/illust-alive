@@ -1,0 +1,256 @@
+function Section({ title, children }) {
+  return (
+    <section className="border-b border-white/10 px-4 py-4">
+      <h2 className="mb-3 text-[11px] font-semibold tracking-widest text-slate-400 uppercase">
+        {title}
+      </h2>
+      <div className="space-y-3">{children}</div>
+    </section>
+  )
+}
+
+function Slider({ label, value, min, max, step, onChange, format }) {
+  return (
+    <label className="block">
+      <span className="mb-1 flex items-baseline justify-between text-sm text-slate-300">
+        <span>{label}</span>
+        <span className="font-mono text-xs text-slate-400">
+          {format ? format(value) : value}
+        </span>
+      </span>
+      <input
+        type="range"
+        className="w-full"
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        onChange={(e) => onChange(parseFloat(e.target.value))}
+      />
+    </label>
+  )
+}
+
+function Toggle({ label, checked, onChange }) {
+  return (
+    <label className="flex cursor-pointer items-center justify-between text-sm text-slate-300">
+      <span>{label}</span>
+      <input
+        type="checkbox"
+        className="h-4 w-4 accent-rose-500"
+        checked={checked}
+        onChange={(e) => onChange(e.target.checked)}
+      />
+    </label>
+  )
+}
+
+const btnBase =
+  'rounded-md px-3 py-1.5 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40'
+const btnIdle = 'bg-white/10 text-slate-200 hover:bg-white/20'
+const btnActive = 'bg-rose-500 text-white hover:bg-rose-400'
+
+export default function Panel({
+  hasImage,
+  mode,
+  setMode,
+  brushSize,
+  setBrushSize,
+  showMask,
+  setShowMask,
+  onClearMask,
+  eyeRadius,
+  setEyeRadius,
+  blinkOn,
+  setBlinkOn,
+  eyeCount,
+  onClearEyes,
+  params,
+  setParams,
+  playing,
+  setPlaying,
+  exportDuration,
+  setExportDuration,
+  recording,
+  recordProgress,
+  onRecord,
+  downloadUrl,
+}) {
+  const set = (key) => (v) => setParams((p) => ({ ...p, [key]: v }))
+  const disabled = !hasImage
+
+  return (
+    <div className="flex w-80 shrink-0 flex-col overflow-y-auto border-l border-white/10 bg-[#10141d]">
+      <Section title="1 · Hair mask">
+        <div className="flex gap-2">
+          <button
+            className={`${btnBase} flex-1 ${mode === 'brush' ? btnActive : btnIdle}`}
+            onClick={() => setMode('brush')}
+            disabled={disabled}
+          >
+            Brush
+          </button>
+          <button
+            className={`${btnBase} flex-1 ${mode === 'erase' ? btnActive : btnIdle}`}
+            onClick={() => setMode('erase')}
+            disabled={disabled}
+          >
+            Eraser
+          </button>
+          <button
+            className={`${btnBase} flex-1 ${mode === 'eyes' ? btnActive : btnIdle}`}
+            onClick={() => setMode('eyes')}
+            disabled={disabled}
+          >
+            Eyes
+          </button>
+        </div>
+        {(mode === 'brush' || mode === 'erase') && (
+          <Slider
+            label="Brush size"
+            value={brushSize}
+            min={0.005}
+            max={0.09}
+            step={0.001}
+            onChange={setBrushSize}
+            format={(v) => `${Math.round(v * 1000) / 10}%`}
+          />
+        )}
+        {mode === 'eyes' && (
+          <p className="text-xs leading-relaxed text-slate-400">
+            Click on each eye to place a marker, then drag the markers to
+            fine-tune. If the character's eyes are closed in the artwork,
+            skip this — blinking only applies where markers are placed.
+          </p>
+        )}
+        <Toggle label="Show mask overlay" checked={showMask} onChange={setShowMask} />
+        <button
+          className={`${btnBase} w-full ${btnIdle}`}
+          onClick={onClearMask}
+          disabled={disabled}
+        >
+          Clear mask
+        </button>
+      </Section>
+
+      <Section title="2 · Eyes & blink">
+        <Slider
+          label="Eye radius"
+          value={eyeRadius}
+          min={0.015}
+          max={0.12}
+          step={0.001}
+          onChange={setEyeRadius}
+          format={(v) => `${Math.round(v * 1000) / 10}%`}
+        />
+        <Toggle label="Blink" checked={blinkOn} onChange={setBlinkOn} />
+        <p className="text-xs text-slate-500">
+          {eyeCount === 0
+            ? 'No eye markers placed yet.'
+            : `${eyeCount} eye marker${eyeCount > 1 ? 's' : ''} placed.`}
+        </p>
+        <button
+          className={`${btnBase} w-full ${btnIdle}`}
+          onClick={onClearEyes}
+          disabled={disabled || eyeCount === 0}
+        >
+          Clear eyes
+        </button>
+      </Section>
+
+      <Section title="3 · Animation">
+        <Slider
+          label="Sway amount"
+          value={params.swayAmount}
+          min={0}
+          max={0.06}
+          step={0.001}
+          onChange={set('swayAmount')}
+          format={(v) => `${Math.round(v * 1000) / 10}%`}
+        />
+        <Slider
+          label="Sway speed"
+          value={params.swaySpeed}
+          min={0.2}
+          max={2.5}
+          step={0.05}
+          onChange={set('swaySpeed')}
+          format={(v) => `${v.toFixed(2)}×`}
+        />
+        <Slider
+          label="Gust amount"
+          value={params.gustAmount}
+          min={0}
+          max={1}
+          step={0.01}
+          onChange={set('gustAmount')}
+          format={(v) => `${Math.round(v * 100)}%`}
+        />
+        <Slider
+          label="Breathing"
+          value={params.breathAmount}
+          min={0}
+          max={2}
+          step={0.05}
+          onChange={set('breathAmount')}
+          format={(v) => `${Math.round(v * 50)}%`}
+        />
+        <button
+          className={`${btnBase} w-full ${playing ? btnIdle : btnActive}`}
+          onClick={() => setPlaying(!playing)}
+          disabled={disabled}
+        >
+          {playing ? '❚❚ Pause preview' : '▶ Play preview'}
+        </button>
+      </Section>
+
+      <Section title="4 · Export (WebM)">
+        <label className="block">
+          <span className="mb-1 block text-sm text-slate-300">Clip length</span>
+          <select
+            className="w-full rounded-md bg-white/10 px-2 py-1.5 text-sm text-slate-200"
+            value={exportDuration}
+            onChange={(e) => setExportDuration(parseInt(e.target.value, 10))}
+            disabled={disabled || recording}
+          >
+            {[3, 5, 8, 10, 15].map((s) => (
+              <option key={s} value={s} className="bg-slate-900">
+                {s} seconds
+              </option>
+            ))}
+          </select>
+        </label>
+        <button
+          className={`${btnBase} w-full ${btnActive}`}
+          onClick={onRecord}
+          disabled={disabled || recording}
+        >
+          {recording
+            ? `● Recording… ${Math.round(recordProgress * 100)}%`
+            : 'Record clip'}
+        </button>
+        {recording && (
+          <div className="h-1.5 overflow-hidden rounded bg-white/10">
+            <div
+              className="h-full bg-rose-500 transition-[width] duration-100"
+              style={{ width: `${recordProgress * 100}%` }}
+            />
+          </div>
+        )}
+        {downloadUrl && !recording && (
+          <a
+            href={downloadUrl}
+            download="illust-alive.webm"
+            className={`${btnBase} block w-full bg-emerald-600 text-center text-white hover:bg-emerald-500`}
+          >
+            ⬇ Download WebM
+          </a>
+        )}
+        <p className="text-xs leading-relaxed text-slate-500">
+          Recording captures the live preview, so keep this tab visible.
+          MP4 export via WebCodecs is on the roadmap.
+        </p>
+      </Section>
+    </div>
+  )
+}

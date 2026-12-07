@@ -1,0 +1,302 @@
+import { useEffect, useRef, useState } from 'react'
+import Stage from './Stage'
+import Panel from './Panel'
+import { AliveRenderer, computeMaskBBox } from './gl/renderer'
+
+const MAX_SIDE = 2048 // must match the renderer's cap
+
+export default function App() {
+  const [image, setImage] = useState(null) // { el, width, height, name } — width/height are working-res px
+  const [mode, setMode] = useState('brush')
+  const [brushSize, setBrushSize] = useState(0.03)
+  const [showMask, setShowMask] = useState(true)
+  const [maskVersion, setMaskVersion] = useState(0)
+  const [eyes, setEyes] = useState([]) // [{ x, y }] normalised, y down
+  const [eyeRadius, setEyeRadius] = useState(0.05) // fraction of image height
+  const [blinkOn, setBlinkOn] = useState(true)
+  const [params, setParams] = useState({
+    swayAmount: 0.02,
+    swaySpeed: 1,
+    gustAmount: 0.7,
+    breathAmount: 1,
+  })
+  const [playing, setPlaying] = useState(true)
+  const [exportDuration, setExportDuration] = useState(5)
+  const [recording, setRecording] = useState(false)
+  const [recordProgress, setRecordProgress] = useState(0)
+  const [downloadUrl, setDownloadUrl] = useState(null)
+  const [error, setError] = useState(null)
+  const [dragOver, setDragOver] = useState(false)
+
+  const glCanvasRef = useRef(null)
+  const rendererRef = useRef(null)
+  const maskCanvasRef = useRef(null)
+  const maskBBoxRef = useRef(null)
+  const clockRef = useRef(0)
+  const fileInputRef = useRef(null)
+
+  // Mirror of everything the render loop needs, so the loop never restarts.
+  const liveRef = useRef({})
+  liveRef.current = { params, eyes, eyeRadius, blinkOn, playing }
+
+  // ---- render loop ----
+  useEffect(() => {
+    let raf = 0
+    let last = performance.now()
+    const tick = (now) => {
+      const dt = Math.min(0.1, (now - last) / 1000)
+      last = now
+      const live = liveRef.current
+      if (live.playing) clockRef.current += dt
+      rendererRef.current?.render(
+        {
+          ...live.params,
+          blinkOn: live.blinkOn,
+          eyeRadius: live.eyeRadius,
+          // Stage stores eyes y-down; the shader works y-up.
+          eyes: live.eyes.map((e) => ({ x: e.x, y: 1 - e.y })),
+        },
+        clockRef.current,
+      )
+      raf = requestAnimationFrame(tick)
+    }
+    raf = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(raf)
+  }, [])
+
+  // ---- image loading ----
+  const loadFile = (file) => {
+    if (!file || !file.type.startsWith('image/')) return
+    const url = URL.createObjectURL(file)
+    const img = new Image()
+    img.onload = () => {
+      const scale = Math.min(
+        1,
+        MAX_SIDE / Math.max(img.naturalWidth, img.naturalHeight),
+      )
+      setImage({
+        el: img,
+        width: Math.round(img.naturalWidth * scale),
+        height: Math.round(img.naturalHeight * scale),
+        name: file.name,
+      })
+      setEyes([])
+      setDownloadUrl(null)
+      setError(null)
+      clockRef.current = 0
+    }
+    img.onerror = () => setError('That image could not be loaded.')
+    img.src = url
+  }
+
+  // Set up the renderer + a fresh mask whenever a new image arrives.
+  useEffect(() => {
+    if (!image || !glCanvasRef.current) return
+    try {
+      if (!rendererRef.current) {
+        rendererRef.current = new AliveRenderer(glCanvasRef.current)
+      }
+      rendererRef.current.setImage(image.el)
+    } catch (err) {
+      setError(err.message)
+      return
+    }
+    const mc = document.createElement('canvas')
+    mc.width = image.width
+    mc.height = image.height
+    // Left fully transparent: in the mask, alpha *is* the paint strength.
+    maskCanvasRef.current = mc
+    maskBBoxRef.current = null
+    rendererRef.current.setMask(null, null)
+    setMaskVersion((v) => v + 1)
+  }, [image])
+
+  // ---- mask plumbing ----
+  const uploadMask = (final) => {
+    const renderer = rendererRef.current
+    const mask = maskCanvasRef.current
+    if (!renderer || !mask) return
+    if (final) maskBBoxRef.current = computeMaskBBox(mask)
+    renderer.setMask(mask, maskBBoxRef.current)
+    setMaskVersion((v) => v + 1)
+  }
+
+  const clearMask = () => {
+    const mask = maskCanvasRef.current
+    if (!mask) return
+    const mctx = mask.getContext('2d')
+    mctx.clearRect(0, 0, mask.width, mask.height)
+    maskBBoxRef.current = null
+    rendererRef.current?.setMask(null, null)
+    setMaskVersion((v) => v + 1)
+  }
+
+  // ---- export ----
+  const handleRecord = () => {
+    const canvas = glCanvasRef.current
+    if (!canvas || recording) return
+    const mime = [
+      'video/webm;codecs=vp9',
+      'video/webm;codecs=vp8',
+      'video/webm',
+    ].find((m) => window.MediaRecorder?.isTypeSupported(m))
+    if (!mime) {
+      setError('MediaRecorder is not supported in this browser.')
+      return
+    }
+    if (downloadUrl) URL.revokeObjectURL(downloadUrl)
+    setDownloadUrl(null)
+    setPlaying(true)
+    const stream = canvas.captureStream(30)
+    const rec = new MediaRecorder(stream, {
+      mimeType: mime,
+      videoBitsPerSecond: 8_000_000,
+    })
+    const chunks = []
+    rec.ondataavailable = (e) => {
+      if (e.data.size > 0) chunks.push(e.data)
+    }
+    rec.onstop = () => {
+      const blob = new Blob(chunks, { type: 'video/webm' })
+      setDownloadUrl(URL.createObjectURL(blob))
+      setRecording(false)
+      setRecordProgress(0)
+    }
+    setRecording(true)
+    setRecordProgress(0)
+    const started = performance.now()
+    const iv = setInterval(() => {
+      setRecordProgress(
+        Math.min(1, (performance.now() - started) / (exportDuration * 1000)),
+      )
+    }, 100)
+    rec.start(200)
+    setTimeout(() => {
+      clearInterval(iv)
+      if (rec.state !== 'inactive') rec.stop()
+    }, exportDuration * 1000)
+  }
+
+  return (
+    <div className="flex h-full flex-col">
+      <header className="flex items-center gap-4 border-b border-white/10 bg-[#10141d] px-4 py-2.5">
+        <div className="flex items-baseline gap-3">
+          <h1 className="text-lg font-bold tracking-tight">
+            illust<span className="text-rose-500">-alive</span>
+          </h1>
+          <p className="hidden text-xs text-slate-400 sm:block">
+            Turn a still illustration into a living 2.5D animation — entirely
+            in your browser.
+          </p>
+        </div>
+        <div className="ml-auto flex items-center gap-2">
+          {image && (
+            <span className="max-w-56 truncate text-xs text-slate-500">
+              {image.name} · {image.width}×{image.height}
+            </span>
+          )}
+          <button
+            className="rounded-md bg-rose-500 px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-rose-400"
+            onClick={() => fileInputRef.current?.click()}
+          >
+            {image ? 'Open another image' : 'Open image'}
+          </button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={(e) => {
+              loadFile(e.target.files?.[0])
+              e.target.value = ''
+            }}
+          />
+        </div>
+      </header>
+
+      {error && (
+        <div className="bg-red-950 px-4 py-2 text-sm text-red-200">
+          {error}
+          <button className="ml-3 underline" onClick={() => setError(null)}>
+            dismiss
+          </button>
+        </div>
+      )}
+
+      <div className="flex flex-1 overflow-hidden">
+        <main
+          className={`relative flex flex-1 items-center justify-center overflow-hidden p-4 transition-colors ${
+            dragOver ? 'bg-rose-500/10' : ''
+          }`}
+          onDragOver={(e) => {
+            e.preventDefault()
+            setDragOver(true)
+          }}
+          onDragLeave={() => setDragOver(false)}
+          onDrop={(e) => {
+            e.preventDefault()
+            setDragOver(false)
+            loadFile(e.dataTransfer.files?.[0])
+          }}
+        >
+          {image ? (
+            <Stage
+              image={image}
+              glCanvasRef={glCanvasRef}
+              maskCanvasRef={maskCanvasRef}
+              maskVersion={maskVersion}
+              mode={mode}
+              brushSize={brushSize}
+              showMask={showMask}
+              eyes={eyes}
+              eyeRadius={eyeRadius}
+              onEyesChange={setEyes}
+              onMaskStroke={() => uploadMask(false)}
+              onMaskStrokeEnd={() => uploadMask(true)}
+            />
+          ) : (
+            <button
+              className="flex h-full max-h-96 w-full max-w-xl flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed border-white/20 text-slate-400 transition-colors hover:border-rose-400 hover:text-slate-200"
+              onClick={() => fileInputRef.current?.click()}
+            >
+              <span className="text-4xl">🖼️</span>
+              <span className="text-base font-medium">
+                Drop an illustration here, or click to choose one
+              </span>
+              <span className="text-xs text-slate-500">
+                Your image never leaves this device — all processing is local.
+              </span>
+            </button>
+          )}
+        </main>
+
+        <Panel
+          hasImage={!!image}
+          mode={mode}
+          setMode={setMode}
+          brushSize={brushSize}
+          setBrushSize={setBrushSize}
+          showMask={showMask}
+          setShowMask={setShowMask}
+          onClearMask={clearMask}
+          eyeRadius={eyeRadius}
+          setEyeRadius={setEyeRadius}
+          blinkOn={blinkOn}
+          setBlinkOn={setBlinkOn}
+          eyeCount={eyes.length}
+          onClearEyes={() => setEyes([])}
+          params={params}
+          setParams={setParams}
+          playing={playing}
+          setPlaying={setPlaying}
+          exportDuration={exportDuration}
+          setExportDuration={setExportDuration}
+          recording={recording}
+          recordProgress={recordProgress}
+          onRecord={handleRecord}
+          downloadUrl={downloadUrl}
+        />
+      </div>
+    </div>
+  )
+}
