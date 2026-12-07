@@ -104,10 +104,14 @@ export default function Panel({
   setPlaying,
   exportDuration,
   setExportDuration,
+  exportFormat,
+  setExportFormat,
+  mp4Ok,
   recording,
   recordProgress,
   onRecord,
   downloadUrl,
+  downloadExt,
 }) {
   const set = (key) => (v) => setParams((p) => ({ ...p, [key]: v }))
   const disabled = !hasImage
@@ -237,7 +241,29 @@ export default function Panel({
         </button>
       </Section>
 
-      <Section title="4 · Export (WebM)">
+      <Section title="4 · Export">
+        <div className="flex gap-2">
+          <button
+            className={`${btnBase} flex-1 ${exportFormat === 'mp4' ? btnActive : btnIdle}`}
+            onClick={() => setExportFormat('mp4')}
+            disabled={disabled || recording || !mp4Ok}
+            title={mp4Ok ? 'H.264 MP4 — plays anywhere' : 'This browser cannot encode H.264'}
+          >
+            MP4
+          </button>
+          <button
+            className={`${btnBase} flex-1 ${exportFormat === 'webm' ? btnActive : btnIdle}`}
+            onClick={() => setExportFormat('webm')}
+            disabled={disabled || recording}
+          >
+            WebM
+          </button>
+        </div>
+        {!mp4Ok && (
+          <p className="text-xs leading-relaxed text-slate-500">
+            MP4 is unavailable in this browser, so WebM is used instead.
+          </p>
+        )}
         <label className="block">
           <span className="mb-1 block text-sm text-slate-300">Clip length</span>
           <select
@@ -259,7 +285,9 @@ export default function Panel({
           disabled={disabled || recording}
         >
           {recording
-            ? `● Recording… ${Math.round(recordProgress * 100)}%`
+            ? exportFormat === 'mp4'
+              ? `● Encoding MP4… ${Math.round(recordProgress * 100)}%`
+              : `● Recording… ${Math.round(recordProgress * 100)}%`
             : 'Record clip'}
         </button>
         {recording && (
@@ -273,15 +301,16 @@ export default function Panel({
         {downloadUrl && !recording && (
           <a
             href={downloadUrl}
-            download="illust-alive.webm"
+            download={`illust-alive.${downloadExt}`}
             className={`${btnBase} block w-full bg-emerald-600 text-center text-white hover:bg-emerald-500`}
           >
-            ⬇ Download WebM
+            ⬇ Download {downloadExt.toUpperCase()}
           </a>
         )}
         <p className="text-xs leading-relaxed text-slate-500">
-          Recording captures the live preview, so keep this tab visible.
-          MP4 export via WebCodecs is on the roadmap.
+          {exportFormat === 'mp4'
+            ? 'MP4 (H.264) plays anywhere — WhatsApp, TikTok, Threads. It renders frame-by-frame, so it takes a few seconds after you press record.'
+            : 'WebM captures the live preview, so keep this tab visible while it records.'}
         </p>
       </Section>
     </div>
