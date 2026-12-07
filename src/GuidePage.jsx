@@ -79,6 +79,17 @@ const CONTENT = {
           tiap tombol dan pengatur ada di bawah ini — buka saja bagian yang
           kamu butuhkan.
         </p>
+        <p className="mt-3 text-sm leading-relaxed text-slate-300">
+          <span className="font-semibold text-slate-100">
+            Mau langsung lihat hasilnya?
+          </span>{' '}
+          Tekan tombol <em>Try Sample</em> di layar awal: aplikasi akan
+          memuat contoh Teto yang sudah jadi — masker rambutnya sudah dicat,
+          titik matanya sudah terpasang, dan preset Override sudah aktif,
+          jadi animasinya langsung bergerak tanpa kamu mengatur apa pun.
+          Dari situ kamu bisa langsung mengekspor videonya, atau mengubah
+          pengaturannya untuk bereksperimen.
+        </p>
       </>
     ),
   },
@@ -105,6 +116,17 @@ const CONTENT = {
           click both eyes to place the eye points, 4) adjust the motion in
           the Animation panel, 5) export as MP4. Done! Full explanations of
           every button and control are below — just open the part you need.
+        </p>
+        <p className="mt-3 text-sm leading-relaxed text-slate-300">
+          <span className="font-semibold text-slate-100">
+            Want to see the result right away?
+          </span>{' '}
+          Press the <em>Try Sample</em> button on the start screen: the app
+          loads a ready-made Teto example — her hair mask already painted,
+          her eye points already placed, and the Override preset already
+          applied — so the animation is moving instantly, with nothing for
+          you to set up. From there you can export a video right away, or
+          tweak the controls and experiment.
         </p>
       </>
     ),
