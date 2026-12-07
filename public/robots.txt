@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://deyman12.github.io/illust-alive/sitemap.xml
