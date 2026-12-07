@@ -1,10 +1,9 @@
 @import "tailwindcss";
 
-html,
-body,
-#root {
-  height: 100%;
-}
+/* No fixed 100% height on html/body/#root: the page is a normal scrolling
+   document. The app root is min-h-dvh, the studio shell is one viewport
+   tall on desktop, and the footer sits in flow after it — reached by
+   scrolling, never fixed or sticky. */
 
 body {
   background-color: #0b0e14;
