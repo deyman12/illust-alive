@@ -1,10 +1,43 @@
-function Section({ title, children }) {
+import { useEffect, useState } from 'react'
+
+// True at the lg breakpoint and up, where the panel is a fixed sidebar and
+// every section stays expanded. Below lg the panel stacks under the stage
+// and sections collapse into an accordion.
+function useIsDesktop() {
+  const [isDesktop, setIsDesktop] = useState(
+    () =>
+      typeof window !== 'undefined' &&
+      window.matchMedia('(min-width: 1024px)').matches,
+  )
+  useEffect(() => {
+    const mq = window.matchMedia('(min-width: 1024px)')
+    const onChange = () => setIsDesktop(mq.matches)
+    mq.addEventListener('change', onChange)
+    return () => mq.removeEventListener('change', onChange)
+  }, [])
+  return isDesktop
+}
+
+function Section({ title, children, defaultOpen = false }) {
+  const isDesktop = useIsDesktop()
+  const [open, setOpen] = useState(defaultOpen)
+  const expanded = isDesktop || open
   return (
     <section className="border-b border-white/10 px-4 py-4">
-      <h2 className="mb-3 text-[11px] font-semibold tracking-widest text-slate-400 uppercase">
-        {title}
+      <h2 className="text-[11px] font-semibold tracking-widest text-slate-400 uppercase">
+        <button
+          type="button"
+          className="flex min-h-10 w-full items-center justify-between text-left uppercase lg:min-h-0 lg:cursor-default"
+          aria-expanded={expanded}
+          onClick={() => setOpen((o) => !o)}
+        >
+          <span>{title}</span>
+          <span aria-hidden="true" className="text-sm text-slate-500 lg:hidden">
+            {open ? '▾' : '▸'}
+          </span>
+        </button>
       </h2>
-      <div className="space-y-3">{children}</div>
+      {expanded && <div className="mt-3 space-y-3">{children}</div>}
     </section>
   )
 }
@@ -33,11 +66,11 @@ function Slider({ label, value, min, max, step, onChange, format }) {
 
 function Toggle({ label, checked, onChange }) {
   return (
-    <label className="flex cursor-pointer items-center justify-between text-sm text-slate-300">
+    <label className="flex min-h-10 cursor-pointer items-center justify-between text-sm text-slate-300 lg:min-h-0">
       <span>{label}</span>
       <input
         type="checkbox"
-        className="h-4 w-4 accent-rose-500"
+        className="h-5 w-5 accent-rose-500 lg:h-4 lg:w-4"
         checked={checked}
         onChange={(e) => onChange(e.target.checked)}
       />
@@ -46,7 +79,7 @@ function Toggle({ label, checked, onChange }) {
 }
 
 const btnBase =
-  'rounded-md px-3 py-1.5 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40'
+  'rounded-md px-3 py-2.5 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40 lg:py-1.5'
 const btnIdle = 'bg-white/10 text-slate-200 hover:bg-white/20'
 const btnActive = 'bg-rose-500 text-white hover:bg-rose-400'
 
@@ -80,8 +113,8 @@ export default function Panel({
   const disabled = !hasImage
 
   return (
-    <div className="flex w-80 shrink-0 flex-col overflow-y-auto border-l border-white/10 bg-[#10141d]">
-      <Section title="1 · Hair mask">
+    <div className="flex w-full shrink-0 flex-col border-t border-white/10 bg-[#10141d] lg:w-80 lg:overflow-y-auto lg:border-t-0 lg:border-l">
+      <Section title="1 · Hair mask" defaultOpen>
         <div className="flex gap-2">
           <button
             className={`${btnBase} flex-1 ${mode === 'brush' ? btnActive : btnIdle}`}
@@ -208,7 +241,7 @@ export default function Panel({
         <label className="block">
           <span className="mb-1 block text-sm text-slate-300">Clip length</span>
           <select
-            className="w-full rounded-md bg-white/10 px-2 py-1.5 text-sm text-slate-200"
+            className="min-h-10 w-full rounded-md bg-white/10 px-2 py-2.5 text-sm text-slate-200 lg:min-h-0 lg:py-1.5"
             value={exportDuration}
             onChange={(e) => setExportDuration(parseInt(e.target.value, 10))}
             disabled={disabled || recording}
