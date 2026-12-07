@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import Stage from './Stage'
 import Panel from './Panel'
 import { AliveRenderer, computeMaskBBox } from './gl/renderer'
+import { encodeMp4, mp4Supported } from './exportMp4'
 
 const MAX_SIDE = 2048 // must match the renderer's cap
 
@@ -22,9 +23,12 @@ export default function App() {
   })
   const [playing, setPlaying] = useState(true)
   const [exportDuration, setExportDuration] = useState(5)
+  const [exportFormat, setExportFormat] = useState('mp4')
+  const [mp4Ok, setMp4Ok] = useState(false)
   const [recording, setRecording] = useState(false)
   const [recordProgress, setRecordProgress] = useState(0)
   const [downloadUrl, setDownloadUrl] = useState(null)
+  const [downloadExt, setDownloadExt] = useState('mp4')
   const [error, setError] = useState(null)
   const [dragOver, setDragOver] = useState(false)
 
@@ -34,6 +38,22 @@ export default function App() {
   const maskBBoxRef = useRef(null)
   const clockRef = useRef(0)
   const fileInputRef = useRef(null)
+  // True while the MP4 encoder owns the canvas; the live loop skips
+  // rendering then so the two never fight over the same frame.
+  const exportingRef = useRef(false)
+
+  // Detect H.264 WebCodecs support once; without it the UI offers WebM.
+  useEffect(() => {
+    let cancelled = false
+    mp4Supported().then((ok) => {
+      if (cancelled) return
+      setMp4Ok(ok)
+      if (!ok) setExportFormat('webm')
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   // Mirror of everything the render loop needs, so the loop never restarts.
   const liveRef = useRef({})
@@ -47,17 +67,19 @@ export default function App() {
       const dt = Math.min(0.1, (now - last) / 1000)
       last = now
       const live = liveRef.current
-      if (live.playing) clockRef.current += dt
-      rendererRef.current?.render(
-        {
-          ...live.params,
-          blinkOn: live.blinkOn,
-          eyeRadius: live.eyeRadius,
-          // Stage stores eyes y-down; the shader works y-up.
-          eyes: live.eyes.map((e) => ({ x: e.x, y: 1 - e.y })),
-        },
-        clockRef.current,
-      )
+      if (!exportingRef.current) {
+        if (live.playing) clockRef.current += dt
+        rendererRef.current?.render(
+          {
+            ...live.params,
+            blinkOn: live.blinkOn,
+            eyeRadius: live.eyeRadius,
+            // Stage stores eyes y-down; the shader works y-up.
+            eyes: live.eyes.map((e) => ({ x: e.x, y: 1 - e.y })),
+          },
+          clockRef.current,
+        )
+      }
       raf = requestAnimationFrame(tick)
     }
     raf = requestAnimationFrame(tick)
@@ -131,8 +153,54 @@ export default function App() {
     setMaskVersion((v) => v + 1)
   }
 
-  // ---- export ----
-  const handleRecord = () => {
+  // ---- export: MP4 (WebCodecs, deterministic frame-stepped encode) ----
+  // Returns true on success; on failure the caller falls back to WebM.
+  const recordMp4 = async () => {
+    const canvas = glCanvasRef.current
+    const renderer = rendererRef.current
+    if (!canvas || !renderer || !image || recording) return false
+    if (downloadUrl) URL.revokeObjectURL(downloadUrl)
+    setDownloadUrl(null)
+    setRecording(true)
+    setRecordProgress(0)
+    const wasPlaying = playing
+    setPlaying(false)
+    exportingRef.current = true
+    try {
+      const live = liveRef.current
+      const params = {
+        ...live.params,
+        blinkOn: live.blinkOn,
+        eyeRadius: live.eyeRadius,
+        eyes: live.eyes.map((e) => ({ x: e.x, y: 1 - e.y })),
+      }
+      const blob = await encodeMp4({
+        canvas,
+        width: image.width,
+        height: image.height,
+        durationSec: exportDuration,
+        renderFrame: (t) => {
+          clockRef.current = t
+          renderer.render(params, t)
+        },
+        onProgress: setRecordProgress,
+      })
+      setDownloadUrl(URL.createObjectURL(blob))
+      setDownloadExt('mp4')
+      return true
+    } catch (err) {
+      console.error('MP4 export failed, falling back to WebM:', err)
+      return false
+    } finally {
+      exportingRef.current = false
+      setRecording(false)
+      setRecordProgress(0)
+      setPlaying(wasPlaying)
+    }
+  }
+
+  // ---- export: WebM (real-time MediaRecorder capture of the live preview) ----
+  const recordWebm = () => {
     const canvas = glCanvasRef.current
     if (!canvas || recording) return
     const mime = [
@@ -159,6 +227,7 @@ export default function App() {
     rec.onstop = () => {
       const blob = new Blob(chunks, { type: 'video/webm' })
       setDownloadUrl(URL.createObjectURL(blob))
+      setDownloadExt('webm')
       setRecording(false)
       setRecordProgress(0)
     }
@@ -175,6 +244,18 @@ export default function App() {
       clearInterval(iv)
       if (rec.state !== 'inactive') rec.stop()
     }, exportDuration * 1000)
+  }
+
+  const handleRecord = async () => {
+    if (exportFormat === 'mp4' && mp4Ok) {
+      const ok = await recordMp4()
+      if (!ok) {
+        setError('MP4 encoding failed in this browser — exported as WebM instead.')
+        recordWebm()
+      }
+    } else {
+      recordWebm()
+    }
   }
 
   return (
@@ -291,10 +372,14 @@ export default function App() {
           setPlaying={setPlaying}
           exportDuration={exportDuration}
           setExportDuration={setExportDuration}
+          exportFormat={exportFormat}
+          setExportFormat={setExportFormat}
+          mp4Ok={mp4Ok}
           recording={recording}
           recordProgress={recordProgress}
           onRecord={handleRecord}
           downloadUrl={downloadUrl}
+          downloadExt={downloadExt}
         />
       </div>
     </div>
