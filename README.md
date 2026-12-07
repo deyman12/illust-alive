@@ -34,6 +34,12 @@ roadmap.
 
 ## How to use the POC
 
+- **Just want to see it work?** Press **Try Sample** on the empty stage
+  (or at the top of the panel once an image is open): it loads a ready-made
+  Kasane Teto example bundled in `public/sample/` — hair mask painted, eye
+  points placed, and the "Override — Teto" preset applied — already
+  animating, so you can export a clip or start tweaking immediately
+
 1. **Open an image**
    - Drag and drop an illustration onto the stage, or use the "Open image"
      button
@@ -61,10 +67,14 @@ roadmap.
    - Breathing — strength of the subtle whole-image scale and bob
    - Pause the preview at any time to inspect a single moment
 5. **Export a clip** (panel section 4)
+   - Pick a format — **MP4** (H.264, plays anywhere) is the default where
+     the browser can encode it, **WebM** is the fallback
    - Pick a length (3–15 s, default 5 s) and press "Record clip"
-   - The preview is captured live via `captureStream` + `MediaRecorder`;
-     keep the tab visible while it records
-   - Download the resulting WebM from the button that appears
+   - MP4 renders frame-by-frame at exact timestamps, so it takes a few
+     seconds after you press record; WebM captures the live preview via
+     `captureStream` + `MediaRecorder`, so keep the tab visible while it
+     records
+   - Download the resulting clip from the button that appears
 
 ## Architecture
 
@@ -110,13 +120,19 @@ roadmap.
   - Eye positions are stored normalised (0..1), so they survive display
     resizing; the stage overlay is pure 2D canvas plus DOM markers
 - **Export**
-  - `canvas.captureStream(30)` feeds a `MediaRecorder`; VP9 is preferred,
-    VP8 and plain WebM are fallbacks
+  - MP4 (H.264) via WebCodecs `VideoEncoder` + `mp4-muxer`: every frame is
+    rendered explicitly at its exact timestamp (deterministic, exactly the
+    chosen length) and muxed with fast-start so it streams from the first
+    byte
+  - WebM via `canvas.captureStream(30)` + `MediaRecorder`; VP9 is
+    preferred, VP8 and plain WebM are fallbacks — used when the browser
+    cannot encode H.264
 
 ## Roadmap
 
 - **v0.1 — export and polish**
-  - MP4 export via WebCodecs + an MP4 muxer (WebM stays as fallback)
+  - ~~MP4 export via WebCodecs + an MP4 muxer (WebM stays as fallback)~~ —
+    done, MP4 is now the default export
   - Mask feathering control and a fill tool
   - Undo for mask strokes
 - **v1 — manual-tool polish**
