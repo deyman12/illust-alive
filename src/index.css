@@ -11,9 +11,62 @@ body {
   color: #e5e9f0;
 }
 
-/* Range inputs: keep the accent colour consistent with the panel */
+/* Range inputs: slim custom styling — a thin 4px track and a small round
+   thumb. The touch area comes from the input's own height (the box is
+   taller than the visible track), not from a fat slider. */
 input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
   accent-color: #f43f5e;
+  background: transparent;
+  cursor: pointer;
+  height: 1.375rem;
+  margin: 0;
+}
+
+input[type="range"]::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.18);
+}
+
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 15px;
+  width: 15px;
+  margin-top: -5.5px;
+  border-radius: 9999px;
+  background: #f43f5e;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+}
+
+input[type="range"]::-moz-range-track {
+  height: 4px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.18);
+}
+
+input[type="range"]::-moz-range-thumb {
+  height: 13px;
+  width: 13px;
+  border-radius: 9999px;
+  background: #f43f5e;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+}
+
+input[type="range"]:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+
+/* Guide page: hide the default <details> disclosure triangle (a custom
+   chevron is rendered inside the summary instead). */
+.guide-details > summary {
+  list-style: none;
+}
+.guide-details > summary::-webkit-details-marker {
+  display: none;
 }
 
 /* Stage height budget: on phones the stage sits in a scrolling column, so
@@ -30,10 +83,16 @@ input[type="range"] {
   }
 }
 
-/* Touch devices: give range inputs a taller hit strip so thumbs are
-   easy to grab. */
+/* Touch devices: a taller invisible hit box around the same slim track,
+   and a slightly larger thumb — the slider still looks thin. */
 @media (pointer: coarse) {
   input[type="range"] {
-    height: 2rem;
+    height: 1.75rem;
+  }
+
+  input[type="range"]::-webkit-slider-thumb {
+    height: 19px;
+    width: 19px;
+    margin-top: -7.5px;
   }
 }
