@@ -184,7 +184,7 @@ export default function Stage({
       className="relative select-none"
       style={{
         aspectRatio: `${W} / ${H}`,
-        width: `min(100%, calc((100dvh - 150px) * ${ar}))`,
+        width: `min(100%, calc(var(--stage-budget) * ${ar}))`,
       }}
     >
       <canvas
@@ -204,7 +204,7 @@ export default function Stage({
           key={i}
           role="button"
           aria-label={`Eye marker ${i + 1} — drag to move`}
-          className="absolute z-10 flex h-6 w-6 -translate-x-1/2 -translate-y-1/2 cursor-grab items-center justify-center rounded-full border-2 border-sky-400 bg-sky-400/25 text-[10px] font-bold text-sky-100 shadow"
+          className="absolute z-10 flex h-9 w-9 -translate-x-1/2 -translate-y-1/2 cursor-grab touch-none items-center justify-center rounded-full border-2 border-sky-400 bg-sky-400/25 text-xs font-bold text-sky-100 shadow lg:h-6 lg:w-6 lg:text-[10px]"
           style={{ left: `${eye.x * 100}%`, top: `${eye.y * 100}%` }}
           onPointerDown={(e) => startEyeDrag(e, i)}
         >
