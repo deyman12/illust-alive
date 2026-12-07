@@ -345,12 +345,28 @@ export default function Panel({
   downloadExt,
   templateName,
   onApplyTemplate,
+  onTrySample,
+  sampleLoading,
 }) {
   const set = (key) => (v) => setParams((p) => ({ ...p, [key]: v }))
   const disabled = !hasImage
 
   return (
     <div className="flex w-full shrink-0 flex-col border-t border-white/10 bg-[#10141d] lg:w-80 lg:overflow-y-auto lg:border-t-0 lg:border-l">
+      {hasImage && (
+        <div className="border-b border-white/10 px-4 py-3">
+          <button
+            type="button"
+            className={`${btnBase} w-full ${btnIdle}`}
+            onClick={onTrySample}
+            disabled={sampleLoading}
+          >
+            {sampleLoading
+              ? 'Loading sample…'
+              : '▶ Try Sample — reset to the Teto example'}
+          </button>
+        </div>
+      )}
       <Section title="1 · Hair mask" defaultOpen>
         <div className="flex gap-2">
           <button
